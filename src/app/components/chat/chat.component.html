@@ -1,0 +1,211 @@
+<div class="app-shell">
+
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-name">assistantPDF</span>
+      <span class="online-dot" [class.online]="serverOnline"></span>
+    </div>
+    <button class="sidebar-toggle" (click)="showHistory = !showHistory" [class.open]="showHistory" title="Historique">
+      <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="3" y1="6"  x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+      <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="18" y1="6" x2="6" y2="18"/>
+        <line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </header>
+
+
+  <div class="body-layout">
+
+
+    <main class="messages-area" #messagesContainer>
+
+      <div *ngFor="let msg of messages"
+           class="msg-row"
+           [class.row-user]="msg.role === 'user'"
+           [class.row-bot]="msg.role === 'assistant'"
+           [class.row-system]="msg.role === 'system'">
+
+        <div *ngIf="msg.role === 'system'" class="sys-bubble">{{ msg.text }}</div>
+
+        <ng-container *ngIf="msg.role === 'assistant'">
+          <div class="bubble-wrap">
+            <div class="bubble bubble-bot">{{ msg.text }}</div>
+            <span class="meta-time">{{ formatTime(msg.timestamp) }}</span>
+          </div>
+        </ng-container>
+
+        <ng-container *ngIf="msg.role === 'user'">
+          <div class="bubble-wrap bubble-right">
+            <div class="bubble bubble-user">{{ msg.text }}<i *ngIf="msg.isVoice" class="mic-icon">🎤</i></div>
+            <span class="meta-time text-right">{{ formatTime(msg.timestamp) }}</span>
+          </div>
+        </ng-container>
+      </div>
+
+
+      <div class="msg-row row-bot" *ngIf="isLoading">
+        <div class="bubble-wrap">
+          <div class="bubble bubble-bot typing-bubble">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+
+    <aside class="sidebar" [class.open]="showHistory">
+
+
+      <button class="sidebar-btn sidebar-btn-new" (click)="newChat()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        Nouvelle conversation
+      </button>
+
+      <div class="sidebar-section-label">Historique ({{ allSessions.length }})</div>
+
+      <div class="sidebar-sessions">
+        <div *ngIf="allSessions.length === 0" class="no-sessions">Aucune session</div>
+
+        <div *ngFor="let sess of allSessions"
+             class="sess-item"
+             [class.active]="sess === selectedSession"
+             (click)="loadHistory(sess)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="sess-name">{{ sess }}</span>
+          <button class="btn-restore" (click)="$event.stopPropagation(); restoreSession(sess)" title="Restaurer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="1 4 1 10 7 10"/>
+              <path d="M3.51 15a9 9 0 1 0 .49-3.5"/>
+            </svg>
+          </button>
+          <button class="btn-delete" (click)="$event.stopPropagation(); deleteSession(sess)" title="Supprimer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+
+      <ng-container *ngIf="selectedSession && historyMessages.length > 0">
+        <div class="sidebar-section-label">Messages</div>
+        <div class="sidebar-hist-msgs">
+          <div *ngIf="historyLoading" class="hist-loading">
+            <div class="spinner-ring"></div>
+          </div>
+          <div *ngFor="let h of historyMessages"
+               class="h-msg"
+               [class.h-msg-user]="h.role === 'user'"
+               [class.h-msg-bot]="h.role === 'assistant'">
+            <div class="h-msg-head">
+              <span>{{ h.role === 'user' ? 'Vous' : 'Agent' }}</span>
+              <span class="h-time">{{ formatDate(h.createdAt) }}</span>
+            </div>
+            <p class="h-msg-text">{{ h.message }}</p>
+          </div>
+        </div>
+      </ng-container>
+
+    </aside>
+
+  </div>
+
+
+  <footer class="input-zone">
+
+
+    <div class="listening-bar" *ngIf="isListening">
+      <div class="listen-pulse"></div>
+      <span>Écoute en cours... parlez maintenant</span>
+      <button class="stop-btn" (click)="toggleVoice()">Stop</button>
+    </div>
+
+
+    <div class="speaking-bar" *ngIf="isSpeaking && !isListening">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+      </svg>
+      <span>Lecture en cours...</span>
+      <button class="stop-btn" (click)="stopSpeaking()">Stop</button>
+    </div>
+
+
+    <div class="upload-toast" *ngIf="isUploading">
+      <div class="spinner-ring"></div>
+      <span>Chargement du PDF...</span>
+    </div>
+
+
+    <div class="pdf-pill" *ngIf="pdfLoaded && !isUploading">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+      {{ pdfFilename }}
+    </div>
+
+    <div class="input-row">
+
+
+      <button class="ibtn ibtn-mic"
+              [class.recording]="isListening"
+              (click)="toggleVoice()"
+              [disabled]="isLoading"
+              [title]="isListening ? 'Arrêter' : 'Parler'">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="9" y="2" width="6" height="11" rx="3"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+      </button>
+
+
+      <textarea
+        [(ngModel)]="inputText"
+        (keydown)="onEnter($event)"
+        placeholder="Écrivez un message..."
+        class="msg-input"
+        rows="1"
+        [disabled]="isLoading || isListening">
+      </textarea>
+
+
+      <button class="ibtn ibtn-upload" (click)="onFileInputClick()" [disabled]="isUploading" title="Charger PDF">
+        <input type="file" #fileInput accept=".pdf" (change)="onFileSelected($event)" [disabled]="isUploading" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+      </button>
+
+
+      <button class="ibtn ibtn-send"
+              (click)="sendText()"
+              [disabled]="!inputText.trim() || isLoading">
+        <svg *ngIf="!isLoading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+        <div *ngIf="isLoading" class="spin"></div>
+      </button>
+
+    </div>
+  </footer>
+
+</div>
